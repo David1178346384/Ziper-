@@ -1,0 +1,9 @@
+Zipfach selbst hosten (GitHub Pages, kostenlos)
+
+1. Auf github.com anmelden und ein neues, öffentliches Repository anlegen, z. B. "zipfach".
+2. Diese ZIP entpacken. "Add file" > "Upload files": alle Dateien aus dem Ordner hochladen, "Commit changes".
+3. Settings > Pages > Branch "main" > Save. Nach kurzer Zeit steht dort die Adresse.
+4. Adresse auf dem iPhone in Safari öffnen, Teilen > "Zum Home-Bildschirm".
+
+Danach läuft die App auch offline. Lädst du neue Dateien hoch, holt sie sich die neue Version von selbst.
+Im Repository liegt nur die App. Deine Archive und Passwörter landen dort nie.
