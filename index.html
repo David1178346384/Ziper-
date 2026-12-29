@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Zipfach Archiv-App</title>
+<meta name="claude:search" content="Archiv-App im Browser: öffnet 7z, ZIP, RAR und weitere Archive mit und ohne Passwort, zeigt Bilder, Videos, PDFs und Text darin an und packt Dateien in neue, verschlüsselte Archive. Weiße Seite mit großem gelbem Feld und Reißverschluss. Auch: 7-Zip Web-App, Entpacker, Unzip.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob:; img-src 'self' blob: data:; media-src blob:; font-src blob: data:; style-src 'unsafe-inline'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="apple-mobile-web-app-title" content="Zipfach">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-180.png"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f2f4f5);--dim:light-dark(#59636d,#a3adb6);--line:light-dark(#dfe3e6,#2b333b);--soft:light-dark(#f2f4f5,#1b2127);--yel:#ffd84a;--red:light-dark(#b3261e,#ff9d94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.w{max-width:820px;margin:auto;padding-inline:max(16px,3vw)}
+h1,h2{margin:0;line-height:1.1;letter-spacing:-.02em;overflow-wrap:anywhere}h2{font-size:24px}p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:46px;padding:0 18px;border:0;border-radius:12px;background:var(--soft);font-weight:600;cursor:pointer;touch-action:manipulation}
+button.go{background:var(--ink);color:var(--bg)}
+.slab button.go{background:#101418;color:#fff}.slab button{background:#fff8;color:#101418}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+input:not([type=checkbox]),select{width:100%;min-height:48px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);appearance:none}
+select{padding-right:42px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23808a93' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 15px center}
+.dim{color:var(--dim);font-size:14px}.err{color:var(--red);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header .w{display:flex;align-items:center;gap:14px;padding-block:12px}
+header b{font-size:19px;letter-spacing:-.02em;margin-right:auto}
+.tabs{display:flex;background:var(--soft);border-radius:12px;padding:3px}
+.tabs button{min-height:44px;padding:0 16px;background:none;border-radius:10px;color:var(--dim)}
+.tabs [aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0003}
+</style>
+<header><div class="w"><b>Zipfach</b><div class="tabs" role="tablist"><button role="tab" id="tOpen" aria-selected="true">Öffnen</button><button role="tab" id="tPack" aria-selected="false">Packen</button></div></div></header>
+
+<style>
+.slab{background:var(--yel);color:#101418;overflow:hidden}
+.slab .dim{color:#4a3f10}
+#hero{display:grid;gap:22px;padding-block:34px 36px}
+#hero h1{font-size:clamp(34px,9vw,52px)}
+#hero svg{display:block;width:100%;height:112px}
+#hero button{justify-self:start;min-height:54px;padding:0 26px;font-size:17px}
+</style>
+<main id="vOpen">
+<section id="start">
+ <div class="slab"><div class="w" id="hero">
+  <svg viewBox="0 0 400 112" preserveAspectRatio="xMinYMid slice" aria-hidden="true"><g id="teeth"></g><g fill="#101418"><path d="M150 32h52l22 13v22l-22 13h-52a14 14 0 0 1-14-14V46a14 14 0 0 1 14-14z"/></g><path d="M160 46h34v20h-34z" fill="#ffd84a"/><rect x="60" y="45" width="92" height="22" rx="11" fill="#b3261e"/><circle cx="76" cy="56" r="5" fill="#ffd84a"/></svg>
+  <h1>Archiv öffnen</h1>
+  <button class="go" id="pick">Datei auswählen</button>
+  <p class="dim">7z, ZIP, RAR, TAR, GZ, XZ, ISO und mehr. Bei mehrteiligen Archiven alle Teile zusammen auswählen.</p>
+ </div></div>
+ <div class="w" style="padding-block:26px;display:grid;gap:18px">
+  <p><strong>Deine Dateien bleiben auf dem Gerät.</strong> Entpacken, Entschlüsseln und Packen laufen im Browser. Dateien und Passwörter werden weder hochgeladen noch gespeichert. Sobald du die Seite schließt, ist alles weg.</p>
+  <details class="dim"><summary>Grenzen und Open-Source-Lizenzen</summary><p style="margin-top:8px">Der Arbeitsspeicher des iPhones begrenzt die Größe. Einzelne Dateien über etwa 1 GB können scheitern. Videos spielen nur in Formaten, die der Browser kennt, auf dem iPhone vor allem MP4 und MOV.</p><p style="margin-top:8px">Packprogramm: 7-Zip 24.09 von Igor Pavlov als WebAssembly (<a href="https://github.com/use-strict/7z-wasm">7z-wasm</a>), GNU LGPL mit unRAR-Einschränkung: Der unRAR-Code darf nicht zum Bau eines RAR-Packers verwendet werden. PDF-Anzeige: <a href="https://github.com/mozilla/pdf.js">PDF.js</a>, Apache 2.0. Zipfach ist kein offizielles 7-Zip-Produkt.</p></details>
+ </div>
+</section>
+
+<section id="ask" class="w" hidden style="padding-block:34px">
+ <form id="askF" style="display:grid;gap:14px">
+  <h2>Passwort nötig</h2><p class="dim" id="askN"></p>
+  <label for="askP">Passwort</label>
+  <input id="askP" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <label class="row"><input type="checkbox" id="askS" style="width:22px;height:22px">Passwort anzeigen</label>
+  <p class="err" id="askE" role="alert"></p>
+  <div class="row"><button class="go">Entsperren</button><button type="button" id="askX">Abbrechen</button></div>
+ </form>
+</section>
+
+<style>
+#info{padding-block:22px;display:grid;gap:14px}
+#crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding-block:10px}
+#crumbs button{min-height:44px;padding:0 8px;background:none}
+.list{list-style:none;margin:0;padding:0}
+.list li{border-bottom:1px solid var(--line);display:flex;align-items:center}
+.list .f{flex:1;display:flex;gap:14px;align-items:center;text-align:left;background:none;padding:10px 0;border-radius:0;font-weight:400;min-height:62px}
+.list i{flex:none;width:46px;height:42px;border-radius:9px;display:grid;place-items:center;font:700 13px/1 -apple-system,sans-serif;background:var(--soft)}
+.list i.d{background:var(--yel);color:#101418}
+.list span{display:block;overflow-wrap:anywhere}.list span+span{color:var(--dim);font-size:14px}
+</style>
+<section id="arc" hidden>
+ <div class="slab"><div class="w" id="info">
+  <div><h2 id="aName"></h2><p class="dim" id="aSub"></p></div>
+  <div class="row"><button class="go" id="aClose">Schließen</button><button id="aAll">Alles entpacken</button><button id="aRe">Passwort ändern</button></div>
+ </div></div>
+ <div class="w">
+  <div id="crumbs"></div>
+  <input id="q" type="search" placeholder="Im Archiv suchen" aria-label="Im Archiv suchen" autocomplete="off">
+  <ul class="list" id="aList"></ul>
+  <button id="more" hidden style="margin-block:16px">Mehr anzeigen</button>
+  <div style="height:50px"></div>
+ </div>
+</section>
+</main>
+
+<style>
+#vPack .w{padding-block:26px 60px;display:grid;gap:18px}
+#vPack fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}
+#two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+#pList .x{padding:0 14px;background:none;color:var(--dim)}
+label.c{display:flex;gap:12px;align-items:center;min-height:44px}label.c input{width:22px;height:22px;flex:none}
+#done{padding:22px;border-radius:16px;display:grid;gap:12px}
+</style>
+<main id="vPack" hidden><div class="w">
+ <h2>Neues Archiv packen</h2>
+ <div class="row"><button class="go" id="addF">Dateien hinzufügen</button><button id="addD" hidden>Ordner hinzufügen</button><button id="clr" hidden>Liste leeren</button></div>
+ <p class="dim" id="pSum">Noch keine Dateien. Du kannst Fotos, Videos und Dateien mischen.</p>
+ <ul class="list" id="pList"></ul>
+ <fieldset><label for="pName">Name</label><input id="pName" value="Archiv" autocomplete="off"></fieldset>
+ <div id="two">
+  <fieldset><label for="pType">Format</label><select id="pType"><option value="7z">7z</option><option value="zip">ZIP</option></select></fieldset>
+  <fieldset><label for="pLvl">Kompression</label><select id="pLvl"><option value="store">Keine (schnell, für Fotos und Videos)</option><option value="normal" selected>Normal</option><option value="max">Stark (langsam)</option></select></fieldset>
+ </div>
+ <p class="dim" id="pNote"></p>
+ <fieldset><label for="pw1">Passwort (leer lassen für keins)</label><input id="pw1" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></fieldset>
+ <fieldset id="rep"><label for="pw2">Passwort wiederholen</label><input id="pw2" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></fieldset>
+ <div class="row"><label class="c"><input type="checkbox" id="pwS">Passwort anzeigen</label><button id="gen">Passwort vorschlagen</button></div>
+ <label class="c" id="hideL"><input type="checkbox" id="pHide" checked>Auch die Dateinamen verschlüsseln</label>
+ <p class="dim">AES-256. Ohne das Passwort lässt sich das Archiv nicht mehr öffnen, auch nicht von dieser App.</p>
+ <p class="err" id="pErr" role="alert"></p>
+ <button class="go" id="pack" style="min-height:54px">Archiv packen</button>
+ <div class="slab" id="done" hidden tabindex="-1"><h2 id="dName"></h2><p id="dSub"></p><div class="row"><button class="go" id="dSave">Sichern</button><button id="dNew">Neues Archiv</button></div></div>
+</div></main>
+
+<style>
+dialog{border:0;padding:0;color:inherit}
+#view{width:100%;height:100%;max-width:none;max-height:none;background:#0b0d0f;color:#fff}
+#view[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#view button{background:#252b31;color:#fff}
+#vTop,#vBot{display:flex;gap:10px;align-items:center;padding:10px 14px}
+#vBot{justify-content:center;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+#vName{flex:1;text-align:center;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage{overflow:auto;display:grid;place-items:center;overscroll-behavior:contain}
+#stage>img,#stage>video{max-width:100%;max-height:100%;object-fit:contain}
+#stage>img.z{max-width:none;max-height:none}
+#stage>video{width:100%;height:100%}
+#stage>pre{margin:0;padding:16px;width:100%;align-self:start;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,Menlo,monospace}
+#stage>.pdf{width:100%;align-self:start;display:grid;gap:8px;justify-items:center}.pdf canvas{width:min(100%,900px);background:#fff}
+#stage>.msg{padding:30px;text-align:center;display:grid;gap:16px;justify-items:center;max-width:440px}
+#busy{background:var(--bg);width:min(88vw,360px);border-radius:18px;padding:24px}#busy::backdrop{background:#0008}
+#bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin-block:16px}#bar div{height:100%;width:0;background:var(--yel)}
+#toast{position:fixed;inset:auto 16px 24px;margin:auto;width:fit-content;max-width:480px;background:var(--ink);color:var(--bg);padding:14px 18px;border-radius:12px;border:0}#toast:empty{display:none}
+#res{background:var(--bg);width:min(90vw,400px);border-radius:18px;padding:24px}#res::backdrop{background:#0008}
+</style>
+<dialog id="view" aria-label="Vorschau"><div id="vTop"><button id="vX">Zurück</button><div id="vName"></div><button id="vSave">Sichern</button></div><div id="stage"></div><div id="vBot"><button id="vPrev">Vorige</button><span id="vPos"></span><button id="vNext">Nächste</button></div></dialog>
+<dialog id="busy" aria-label="In Arbeit"><strong id="bT"></strong><div id="bar"><div></div></div><div class="row"><span class="dim" id="bP" style="margin-right:auto"></span><button id="bX">Abbrechen</button></div></dialog>
+<dialog id="res" aria-label="Fertig"><div style="display:grid;gap:14px"><h2 id="rT"></h2><p class="dim" id="rS"></p><div class="row"><button class="go" id="rSave">Sichern</button><button id="rX">Schließen</button></div></div></dialog>
+<div id="toast" popover="manual" role="status"></div>
+<input type="file" id="fArc" multiple hidden><input type="file" id="fAdd" multiple hidden><input type="file" id="fDir" webkitdirectory hidden>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
+const size = n => { for (const u of ['B', 'KB', 'MB', 'GB']) { if (n < 1000 || u === 'GB') return n.toLocaleString('de', { maximumFractionDigits: u === 'B' || n >= 100 ? 0 : 1 }) + ' ' + u; n /= 1000; } };
+const ext = n => (/\.([^./]{1,8})$/.exec(n) || [])[1]?.toLowerCase() || '';
+const base = p => p.split('/').pop();
+const count = (n, one, many) => n.toLocaleString('de') + ' ' + (n === 1 ? one : many);
+let tt; const toast = s => { const t = $('toast'); t.textContent = s; try { t.hidePopover(); } catch {} try { t.showPopover(); } catch {} clearTimeout(tt); tt = setTimeout(() => { try { t.hidePopover(); } catch {} t.textContent = ''; }, 6000); };
+
+$('teeth').innerHTML = Array.from({ length: 34 }, (_, i) => { const x = i * 22 - 140, o = x > 200 ? Math.min(34, (x - 200) * .25) : 0; return `<rect x="${x}" y="${38 - o}" width="12" height="18" rx="3" fill="#101418"/><rect x="${x + 11}" y="${56 + o}" width="12" height="18" rx="3" fill="#101418"/>`; }).join('');
+
+/* 7-Zip im Worker */
+const ERR = { pw: 'Das Passwort stimmt nicht.', mem: 'Der Arbeitsspeicher reicht dafür nicht. Nimm eine kleinere Datei oder weniger auf einmal.', method: 'Dieses Archiv nutzt ein Verfahren, das 7-Zip nicht unterstützt.', noarc: 'Das ist kein lesbares Archiv, oder es ist beschädigt.', cut: 'Das Archiv ist unvollständig. Bei mehrteiligen Archiven alle Teile auswählen.', load: 'Das Packprogramm konnte nicht laden. Lade die Seite neu.', other: 'Das hat nicht geklappt. Die Datei ist womöglich beschädigt.' };
+let src, wk, jobs = new Map(), jid = 0;
+const engine = () => src ??= Promise.all(['7zz.js', '7zz-wasm.js', 'worker.js'].map(f => fetch(f).then(r => { if (!r.ok) throw 0; return r.text(); }))).then(t => URL.createObjectURL(new Blob([t.join('\n;')], { type: 'text/javascript' }))).catch(() => { src = null; throw { code: 'load' }; });
+function drop(code) { wk?.terminate(); wk = null; for (const j of jobs.values()) j.no({ code }); jobs.clear(); }
+async function call(op, arg, title) {
+  const quiet = !title;
+  if (title) { $('bT').textContent = title; $('bP').textContent = ''; $('bar').firstChild.style.width = 0; if (!$('busy').open) $('busy').showModal(); }
+  try {
+    const url = await engine();
+    if (title && !$('busy').open) throw { code: 'stop' };
+    if (!wk) {
+      wk = new Worker(url);
+      wk.onmessage = ({ data: d }) => { const j = jobs.get(d.id); if (!j) return; if ('p' in d) return j.p(d.p); jobs.delete(d.id); d.err ? j.no({ code: d.err, msg: d.msg }) : j.ok(d.ok); };
+      wk.onerror = () => drop('mem');
+    }
+    return await new Promise((ok, no) => { const id = ++jid; jobs.set(id, { ok, no, p: p => { if (!quiet) { $('bar').firstChild.style.width = p + '%'; $('bP').textContent = p + ' %'; } } }); wk.postMessage({ id, op, arg }); });
+  } finally { if (title) $('busy').close(); }
+}
+const stop = () => { $('busy').close(); drop('stop'); };
+$('bX').onclick = stop; $('busy').oncancel = e => { e.preventDefault(); stop(); };
+const say = e => { if (e?.code !== 'stop') { if (!ERR[e?.code]) console.error(e); toast(ERR[e?.code] || ERR.other); } };
+
+/* Sichern: in Claude über dessen Dialog, sonst über das Teilen-Menü */
+const inClaude = !!window.claude?.use;
+const OK_EXT = new Set('gif png jpg jpeg webp mp4 webm txt json md docx pptx epub csv ttf html svg pdf xlsx zip fig ics mp3 m4a tif tiff otf woff2 psd ai sketch step stp stl 3mf'.split(' '));
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', tif: 'image/tiff', tiff: 'image/tiff', ico: 'image/x-icon', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', '3gp': 'video/3gpp', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', pdf: 'application/pdf', zip: 'application/zip', '7z': 'application/x-7z-compressed', txt: 'text/plain', csv: 'text/csv', json: 'application/json' };
+const mime = n => MIME[ext(n)] || 'application/octet-stream';
+const ARCS = /^(7z|zip|rar|tar|gz|tgz|bz2|tbz2|xz|txz|zst|cab|iso|dmg|wim|arj|lzh|cpio|rpm|deb|jar|apk|cbz|cbr|001)$/;
+async function save(name, blob) {
+  try {
+    if (inClaude) {
+      const d = await window.claude.use('downloads');
+      if (!d) return toast('Sichern ist in dieser Ansicht nicht möglich. Öffne die App in Claude oder im Browser.');
+      await d.save({ filename: name, data: blob });
+      return;
+    }
+    const f = new File([blob], name, { type: mime(name) });
+    const touch = matchMedia('(pointer:coarse)').matches;
+    if (touch && navigator.canShare?.({ files: [f] })) { try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; } }
+    const u = URL.createObjectURL(f), a = el('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  } catch (e) {
+    toast({ declined: 'Nicht gesichert.', rate_limited: 'Es ist schon eine Anfrage offen. Kurz warten, dann noch einmal.', too_large: 'Die Datei ist zum Sichern zu groß.', rejected_extension: 'Claude lässt dieses Dateiformat nicht sichern.', extension_not_enabled: 'Claude lässt dieses Dateiformat gerade nicht sichern.' }[e?.code] || 'Sichern hat nicht geklappt.');
+  }
+}
+const needZip = n => inClaude && !OK_EXT.has(ext(n));
+let resB = null;
+function result(title, sub, name, blob) { resB = [name, blob]; $('rT').textContent = title; $('rS').textContent = sub; $('res').showModal(); }
+$('rSave').onclick = () => { const r = resB; if (inClaude) $('res').close(); save(...r); };
+$('rX').onclick = () => $('res').close(); $('res').onclose = () => resB = null;
+async function saveEntry(name, blob) {
+  if (!needZip(name)) return save(name, blob);
+  try { const z = await call('create', { items: [{ path: name, blob }], name: 'a.zip', type: 'zip', level: 'store', pw: '' }, 'ZIP wird erstellt'); result('ZIP bereit', name + ' lässt sich in Claude nur als ZIP sichern. Die ZIP hat kein Passwort.', name + '.zip', z); } catch (e) { say(e); }
+}
+
+/* Tabs */
+const tab = p => { $('vOpen').hidden = p; $('vPack').hidden = !p; $('tOpen').setAttribute('aria-selected', !p); $('tPack').setAttribute('aria-selected', p); scrollTo(0, 0); };
+$('tOpen').onclick = () => tab(false); $('tPack').onclick = () => tab(true);
+
+/* Öffnen */
+let A = null, stack = [], pend = null, shown = 200;
+const show = id => { for (const s of ['start', 'ask', 'arc']) $(s).hidden = s !== id; };
+$('pick').onclick = () => $('fArc').click();
+$('fArc').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) { stack = []; open(f.map(x => ({ path: x.name.replaceAll('/', '_'), blob: x }))); } };
+for (const ev of ['dragover', 'drop']) addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' && e.dataTransfer.files.length) { const f = [...e.dataTransfer.files]; $('vPack').hidden ? (stack = [], open(f.map(x => ({ path: x.name, blob: x })))) : add(f); } });
+
+async function open(files) {
+  const main = (files.length > 1 && files.find(f => /\.0*1$|\.part0*1\.rar$/i.test(f.path)) || files[0]).path;
+  await tryOpen({ files, main, pw: '' }, true);
+}
+async function tryOpen(o, first) {
+  try {
+    const l = await call('list', o, 'Archiv wird gelesen');
+    l.entries.forEach(e => { e.raw = e.path; e.path = (e.path ?? (o.main.replace(/\.[^.]+$/, '') || 'Datei')).replace(/\\/g, '/').replace(/^\/+/, ''); });
+    const enc = l.entries.filter(e => e.enc && !e.dir);
+    if (enc.length) {
+      if (!o.pw) throw { code: 'pw' };
+      const t = enc.filter(e => e.size).sort((a, b) => a.size - b.size)[0];
+      if (t) await call('extract', { ...o, only: t.raw }, 'Passwort wird geprüft');
+    }
+    A = { ...o, ...l, enc: enc.length > 0 || !!o.pw, dir: '', cache: new Map() };
+    $('askP').value = ''; pend = null; $('q').value = ''; shown = 200; show('arc'); draw(); scrollTo(0, 0);
+  } catch (e) {
+    if (e.code !== 'pw') { if (first && stack.length) back(); else if (first) show('start'); return say(e); }
+    pend = o; $('askN').textContent = o.main; $('askE').textContent = first ? '' : ERR.pw; show('ask'); $('askP').focus(); if (!first) $('askP').select();
+  }
+}
+$('askF').onsubmit = e => { e.preventDefault(); if (!$('askP').value) return $('askE').textContent = 'Bitte ein Passwort eingeben.'; $('askE').textContent = ''; tryOpen({ ...pend, pw: $('askP').value }, false); };
+$('askS').onchange = e => $('askP').type = e.target.checked ? 'text' : 'password';
+$('askX').onclick = () => { $('askP').value = ''; pend = null; stack.length ? back() : show('start'); };
+function back() { A = stack.pop(); $('q').value = ''; show('arc'); draw(); }
+$('aClose').onclick = () => { if (stack.length) return back(); A = null; drop('stop'); $('aList').replaceChildren(); $('aName').textContent = ''; show('start'); scrollTo(0, 0); };
+
+const de = d => d ? d.replace(/^(\d+)-(\d+)-(\d+) (.*)$/, '$3.$2.$1, $4') : '';
+let rows = [];
+function draw() {
+  const files = A.entries.filter(e => !e.dir);
+  $('aName').textContent = A.main;
+  $('aSub').textContent = [count(files.length, 'Datei', 'Dateien'), size(files.reduce((s, e) => s + e.size, 0)), A.enc ? 'mit Passwort entsperrt' : 'ohne Passwort'].join(', ');
+  $('aClose').textContent = stack.length ? 'Zurück' : 'Schließen';
+  $('aRe').textContent = A.enc ? 'Passwort ändern' : 'Passwort setzen';
+  $('aAll').disabled = $('aRe').disabled = !files.length;
+  const q = $('q').value.trim().toLowerCase(), dirs = new Map(); rows = [];
+  for (const e of A.entries) {
+    if (q) { if (!e.dir && e.path.toLowerCase().includes(q)) rows.push(e); continue; }
+    if (!e.path.startsWith(A.dir)) continue;
+    const r = e.path.slice(A.dir.length).replace(/\/$/, ''), i = r.indexOf('/');
+    if (!r) continue;
+    if (i >= 0 || e.dir) { const n = i >= 0 ? r.slice(0, i) : r; dirs.set(n, (dirs.get(n) || 0) + (e.dir ? 0 : 1)); } else rows.push(e);
+  }
+  const cmp = new Intl.Collator('de', { numeric: true }).compare;
+  rows.sort((a, b) => cmp(a.path, b.path));
+  const c = $('crumbs'); c.replaceChildren(); let acc = '';
+  if (A.dir && !q) { const go = (n, d) => c.append(el('button', { textContent: n, onclick: () => { A.dir = d; shown = 200; draw(); } })); go('Alle', ''); for (const p of A.dir.split('/').filter(Boolean)) { acc += p + '/'; c.append('/'); go(p, acc); } }
+  const li = [...[...dirs].sort((a, b) => cmp(a[0], b[0])).map(([n, k]) => el('li', {}, el('button', { className: 'f', onclick: () => { A.dir += n + '/'; shown = 200; draw(); } }, el('i', { className: 'd', textContent: 'Ordn' }), el('div', {}, el('span', { textContent: n }), el('span', { textContent: count(k, 'Datei', 'Dateien') }))))),
+    ...rows.map((e, i) => el('li', {}, el('button', { className: 'f', onclick: () => view(i) }, el('i', { textContent: (ext(e.path) || '–').slice(0, 4).toUpperCase() }), el('div', {}, el('span', { textContent: q ? e.path : base(e.path) }), el('span', { textContent: [size(e.size), de(e.date)].filter(Boolean).join(', ') })))))];
+  $('aList').replaceChildren(...li.slice(0, shown)); $('more').hidden = li.length <= shown;
+  if (!li.length) $('aList').append(el('li', { style: 'padding:22px 0', textContent: q ? 'Nichts gefunden.' : 'Hier ist nichts drin.' }));
+}
+$('q').oninput = () => { shown = 200; draw(); }; $('more').onclick = () => { shown += 300; draw(); };
+
+const src3 = () => ({ files: A.files, main: A.main, pw: A.pw });
+async function get(e, title) {
+  const a = A;
+  if (a.cache.has(e)) return a.cache.get(e);
+  const r = await call('extract', { ...src3(), only: e.raw }, title);
+  if (!r.length) throw { code: 'other' };
+  const b = new Blob([r[0].blob], { type: mime(e.path) });
+  a.cache.set(e, b);
+  let sum = 0; for (const [k, v] of [...a.cache].reverse()) { sum += v.size; if (sum > 3e8 && k !== e) a.cache.delete(k); }
+  return b;
+}
+$('aAll').onclick = async () => {
+  try {
+    const items = await call('extract', src3(), 'Wird entpackt');
+    const z = await call('create', { items, name: 'a.zip', type: 'zip', level: 'store', pw: '' }, 'ZIP wird erstellt');
+    result('Alles entpackt', 'Eine normale ZIP ohne Passwort, ' + size(z.size) + '. Sichere sie in „Dateien“ und tippe sie dort an, dann liegt alles in einem Ordner.', A.main.replace(/(\.part\d+)?\.\w+(\.\d+)?$/, '') + ' entpackt.zip', z);
+  } catch (e) { say(e); }
+};
+$('aRe').onclick = async () => {
+  try {
+    const items = await call('extract', src3(), 'Wird entpackt');
+    P = items; $('pName').value = A.main.replace(/\.\w+(\.\d+)?$/, '') + ' neu'; $('pw1').value = $('pw2').value = ''; $('done').hidden = true; made = null; pdraw(); tab(true);
+    toast('Setz jetzt das neue Passwort und packe das Archiv. Das Original bleibt unverändert.');
+  } catch (e) { say(e); }
+};
+
+/* Vorschau */
+let at = 0, vb = null, url = null, tok = 0;
+const TXT = /^(txt|md|csv|tsv|json|xml|html?|css|js|ts|py|java|c|h|cpp|cs|go|rs|rb|php|sh|bat|ps1|sql|ya?ml|toml|ini|cfg|conf|log|tex|bib|srt|vtt|r|m|swift|kt|nfo|url|ics|vcf|gcode)$/;
+function clean() { tok++; $('stage').querySelectorAll('video,audio').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); }); $('stage').replaceChildren(); if (url) URL.revokeObjectURL(url); url = null; vb = null; }
+const msg = (t, ...x) => $('stage').replaceChildren(el('div', { className: 'msg' }, el('p', { textContent: t }), ...x));
+let pdfL;
+const pdfjs = () => pdfL ??= new Promise((ok, no) => { document.head.append(el('script', { src: 'pdf.js', onload: ok, onerror: no })); }).then(() => fetch('pdf-worker.js')).then(r => r.text()).then(t => { pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); }).catch(e => { pdfL = null; throw e; });
+async function pdf(b, my) {
+  await pdfjs();
+  const d = await pdfjsLib.getDocument({ data: await b.arrayBuffer(), isEvalSupported: false }).promise;
+  if (my !== tok) return d.destroy();
+  const box = el('div', { className: 'pdf' }); $('stage').replaceChildren(box);
+  const p1 = (await d.getPage(1)).getViewport({ scale: 1 });
+  const io = new IntersectionObserver(es => es.forEach(async x => {
+    const c = x.target;
+    if (!x.isIntersecting) { if (c.on) { c.on = 0; c.width = c.height = 1; } return; }
+    if (c.on) return; c.on = 1;
+    const pg = await d.getPage(c.n), v = pg.getViewport({ scale: 1 }), s = Math.min(c.clientWidth * Math.min(devicePixelRatio, 2), 1800) / v.width, w = pg.getViewport({ scale: s });
+    if (!c.on || my !== tok) return;
+    c.style.aspectRatio = v.width + '/' + v.height; c.width = w.width; c.height = w.height;
+    pg.render({ canvasContext: c.getContext('2d'), viewport: w }).promise.catch(() => {});
+  }), { root: $('stage'), rootMargin: '600px' });
+  for (let i = 1; i <= d.numPages; i++) { const c = el('canvas', { n: i }); c.style.aspectRatio = p1.width + '/' + p1.height; box.append(c); io.observe(c); }
+}
+async function view(i) {
+  clean(); const my = tok; at = i; const e = rows[i], n = base(e.path), x = ext(n);
+  $('vName').textContent = n; $('vPos').textContent = (i + 1) + ' von ' + rows.length; $('vPrev').disabled = !i; $('vNext').disabled = i >= rows.length - 1; $('vSave').disabled = true;
+  $('vSave').textContent = needZip(n) ? 'Als ZIP' : 'Sichern';
+  if (!$('view').open) $('view').showModal();
+  let b; try { b = await get(e, 'Wird entpackt'); } catch (er) { if (my === tok) msg(er.code === 'stop' ? 'Abgebrochen.' : ERR[er.code] || ERR.other); return; }
+  if (my !== tok) return;
+  vb = b; $('vSave').disabled = false; const t = mime(n), S = $('stage');
+  const nope = () => my === tok && msg('Dieses Format kann der Browser nicht anzeigen. Sichere die Datei und öffne sie in einer anderen App, Videos zum Beispiel in VLC.');
+  if (/^image/.test(t)) { url = URL.createObjectURL(b); const im = el('img', { alt: n, onerror: nope, onclick: () => im.classList.toggle('z') }); im.src = url; S.replaceChildren(im); }
+  else if (/^(video|audio)/.test(t)) { url = URL.createObjectURL(b); const m = el(t.slice(0, 5), { controls: true, playsInline: true, preload: 'metadata', onerror: nope }); m.src = url; S.replaceChildren(m); m.play?.().catch(() => {}); }
+  else if (x === 'pdf') { msg('PDF wird geladen'); pdf(b, my).catch(() => my === tok && msg('Dieses PDF lässt sich hier nicht anzeigen. Du kannst es sichern.')); }
+  else if (ARCS.test(x)) msg('Das ist selbst ein Archiv.', el('button', { textContent: 'Dieses Archiv öffnen', onclick: () => { $('view').close(); stack.push(A); open([{ path: n, blob: b }]); } }));
+  else {
+    const u = new Uint8Array(await b.slice(0, 400000).arrayBuffer()); if (my !== tok) return;
+    if (!TXT.test(x) && u.subarray(0, 8000).includes(0) || (!TXT.test(x) && /^(docx?|xlsx?|pptx?|pages|numbers|key)$/.test(x))) return msg('Für dieses Format gibt es hier keine Vorschau. Sichere die Datei und öffne sie in der passenden App.');
+    let s; try { s = new TextDecoder(u[0] === 255 && u[1] === 254 ? 'utf-16le' : 'utf-8', { fatal: true }).decode(u, { stream: true }); } catch { s = new TextDecoder('windows-1252').decode(u); }
+    S.replaceChildren(el('pre', { textContent: s + (b.size > u.length ? '\n\n… gekürzt. Sichere die Datei, um alles zu sehen.' : '') || '(leere Datei)' })); S.scrollTop = 0;
+  }
+}
+const step = d => { const n = at + d; if (n >= 0 && n < rows.length && !$('busy').open) view(n); };
+$('vX').onclick = () => $('view').close(); $('view').onclose = clean; $('vPrev').onclick = () => step(-1); $('vNext').onclick = () => step(1);
+$('vSave').onclick = () => vb && saveEntry(base(rows[at].path), vb);
+$('view').onkeydown = e => { if (e.target.closest('video,audio')) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); };
+let sx = null; $('stage').addEventListener('touchstart', e => { const i = $('stage').firstElementChild; sx = e.touches.length === 1 && i?.tagName === 'IMG' && !i.classList.contains('z') && (window.visualViewport?.scale ?? 1) < 1.05 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('stage').addEventListener('touchend', e => { if (!sx) return; const t = e.changedTouches[0], dx = t.clientX - sx[0], dy = t.clientY - sx[1]; sx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1); });
+
+/* Packen */
+let P = [], made = null;
+if (inClaude) { $('pType').value = 'zip'; $('pType').querySelector('[value="7z"]').disabled = true; $('pNote').textContent = 'In Claude lassen sich nur ZIP-Dateien sichern, keine .7z. Die ZIP ist mit Passwort genauso AES-256-verschlüsselt, nur die Dateinamen bleiben sichtbar.'; } else $('pNote').hidden = true;
+$('addD').hidden = !('webkitdirectory' in $('fDir'));
+$('addF').onclick = () => $('fAdd').click(); $('addD').onclick = () => $('fDir').click();
+for (const i of ['fAdd', 'fDir']) $(i).onchange = e => { add([...e.target.files]); e.target.value = ''; };
+function add(fs) {
+  const used = new Set(P.map(p => p.path.toLowerCase()));
+  for (const f of fs) {
+    const full = f.webkitRelativePath || f.name; let p = full, k = 2;
+    while (used.has(p.toLowerCase())) p = full.replace(/(\.[^./]*)?$/, m => ` (${k})` + m), k++;
+    used.add(p.toLowerCase()); P.push({ path: p, blob: f, mtime: f.lastModified });
+  }
+  $('done').hidden = true; made = null; pdraw();
+}
+function pdraw() {
+  $('clr').hidden = !P.length;
+  $('pSum').textContent = P.length ? count(P.length, 'Datei', 'Dateien') + ', ' + size(P.reduce((s, p) => s + p.blob.size, 0)) : 'Noch keine Dateien. Du kannst Fotos, Videos und Dateien mischen.';
+  $('pList').replaceChildren(...P.slice(0, 100).map(p => el('li', {}, el('div', { className: 'f' , style: 'display:flex' }, el('i', { textContent: (ext(p.path) || '–').slice(0, 4).toUpperCase() }), el('div', {}, el('span', { textContent: p.path }), el('span', { textContent: size(p.blob.size) }))), el('button', { className: 'x', textContent: 'Entfernen', ariaLabel: p.path + ' entfernen', onclick: () => { P = P.filter(q => q !== p); pdraw(); } }))));
+  if (P.length > 100) $('pList').append(el('li', { style: 'padding:14px 0', textContent: 'und ' + count(P.length - 100, 'weitere', 'weitere') }));
+}
+$('clr').onclick = () => { P = []; pdraw(); };
+const opt = () => { $('hideL').hidden = $('pType').value !== '7z'; $('rep').hidden = $('pwS').checked; };
+$('pType').onchange = opt; $('pwS').onchange = () => { const s = $('pwS').checked; $('pw1').type = $('pw2').type = s ? 'text' : 'password'; if (!s) $('pw2').value = $('pw1').value; opt(); }; opt();
+$('gen').onclick = () => {
+  const C = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = '';
+  while (s.length < 20) { const [b] = crypto.getRandomValues(new Uint8Array(1)); if (b < C.length * 4) s += C[b % C.length]; }
+  $('pw1').value = $('pw2').value = s.match(/.{5}/g).join('-'); $('pwS').checked = true; $('pwS').onchange(); toast('Speichere das Passwort, zum Beispiel in der Passwörter-App.');
+};
+$('pack').onclick = async () => {
+  const pw = $('pw1').value, type = $('pType').value, err = s => $('pErr').textContent = s; err('');
+  if (!P.length) return err('Füge zuerst Dateien hinzu.');
+  if (!$('pwS').checked && pw !== $('pw2').value) return err('Die beiden Passwörter sind nicht gleich.');
+  if (type === 'zip' && /[^\x20-\x7e]/.test(pw)) return err('Bei ZIP gehen im Passwort nur Buchstaben von A bis Z, Ziffern und einfache Satzzeichen, keine Umlaute oder Emojis.');
+  if (type === 'zip' && pw.length > 99) return err('Bei ZIP darf das Passwort höchstens 99 Zeichen lang sein.');
+  const name = ($('pName').value.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\.(7z|zip)$/i, '') || 'Archiv') + '.' + type;
+  try {
+    const blob = await call('create', { items: P, name: 'a.' + type, type, level: $('pLvl').value, pw, hide: $('pHide').checked }, 'Wird gepackt');
+    await call('test', { files: [{ path: 'a.' + type, blob }], main: 'a.' + type, pw }, 'Archiv wird geprüft');
+    made = [name, blob]; $('dName').textContent = name; $('dSub').textContent = size(blob.size) + (pw ? ', mit Passwort geschützt' : ', ohne Passwort') + '. Geprüft und lesbar.';
+    $('done').hidden = false; $('done').scrollIntoView({ block: 'center' }); $('done').focus({ preventScroll: true });
+  } catch (e) { say(e); }
+};
+$('dSave').onclick = () => made && save(...made);
+$('dNew').onclick = () => { P = []; made = null; $('pw1').value = $('pw2').value = ''; $('pName').value = 'Archiv'; $('done').hidden = true; pdraw(); scrollTo(0, 0); };
+engine().catch(() => {});
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
